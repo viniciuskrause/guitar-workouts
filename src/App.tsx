@@ -11,6 +11,7 @@ import {
   scaleNoteFrequency,
   type ChordPosition,
   type ChordStep,
+  type ScaleNote,
   type ScaleStep,
 } from "./chords.ts";
 import { lessons, sections, type Lesson, type Section, type Trail as TrailData } from "./lessons.ts";
@@ -173,65 +174,45 @@ function LessonList({ section, onSelect }: { section: Section; onSelect: (lesson
   const { t, l } = useI18n();
   const blocks = trailBlocks(section);
   const parts = [...new Set(blocks.map((block) => (block.section ?? block.group)?.pt ?? ""))];
-  // The part with the current lesson starts open (the first part when none is current here).
-  const [open, setOpen] = useState<Set<string>>(() => {
-    const active = section.trails.find((trail) => lessonStatus(trail) === "current") ?? section.trails[0];
-    return new Set([(active?.section ?? active?.group)?.pt ?? ""]);
-  });
-  const toggle = (part: string) =>
-    setOpen((current) => {
-      const next = new Set(current);
-      if (next.has(part)) next.delete(part);
-      else next.add(part);
-      return next;
-    });
+  if (parts.length === 0) return <p className="text-muted">{t("Nenhuma aula.", "No lessons.")}</p>;
+  // One container like a table: every section open, divided by rules that meet the outer border.
   return (
-    <div className="space-y-3">
+    <div className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
       {parts.map((part) => {
         const partBlocks = blocks.filter((block) => ((block.section ?? block.group)?.pt ?? "") === part);
         const title = partBlocks[0].section ?? partBlocks[0].group;
-        const expanded = !title || open.has(part);
         return (
-          <section key={part} className="overflow-hidden rounded-card border border-line bg-surface">
+          <section key={part}>
             {title && (
-              <button
-                type="button"
-                onClick={() => toggle(part)}
-                aria-expanded={expanded}
-                className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left sm:px-7"
-              >
-                <span className="font-display text-[19px] font-bold tracking-[-0.02em] text-ink sm:text-[21px]">{l(title)}</span>
-                <Icon name="chevron" className={`size-5 shrink-0 text-muted transition-transform ${expanded ? "rotate-180" : ""}`} />
-              </button>
+              <h2 className="px-5 pb-5 pt-7 font-display text-[19px] font-bold tracking-[-0.02em] text-ink sm:px-7 sm:text-[21px]">
+                {l(title)}
+              </h2>
             )}
-            {expanded && (
-              // A tree under the section title: a line runs down from the section to each group
-              // heading, and from each group heading to its lessons.
-              <div className={`px-5 pb-5 sm:px-7 ${title ? "pt-1" : "pt-6"}`}>
-                <ul className="lesson-tree lesson-tree--groups">
-                  {partBlocks.map((block, blockIndex) =>
-                    block.section && block.group ? (
-                      <li key={blockIndex} className="lesson-tree__item lesson-tree__group">
-                        <h3 className="lesson-tree__heading text-[16px] font-bold text-ink sm:text-[17px]">
-                          {l(block.group)}
-                        </h3>
-                        <ul className="lesson-tree lesson-tree--rows mt-1">
-                          {block.items.map(({ trail }) => (
-                            <LessonRow key={trail.lessons[0].id} trail={trail} onSelect={onSelect} />
-                          ))}
-                        </ul>
-                      </li>
-                    ) : (
-                      block.items.map(({ trail }) => <LessonRow key={trail.lessons[0].id} trail={trail} onSelect={onSelect} />)
-                    ),
-                  )}
-                </ul>
-              </div>
-            )}
+            {/* A tree under the section title: a line runs down from the section to each group
+                heading, and from each group heading to its lessons. */}
+            <div className={`px-5 pb-5 sm:px-7 ${title ? "pt-1" : "pt-6"}`}>
+              <ul className="lesson-tree lesson-tree--groups">
+                {partBlocks.map((block, blockIndex) =>
+                  block.section && block.group ? (
+                    <li key={blockIndex} className="lesson-tree__item lesson-tree__group">
+                      <h3 className="lesson-tree__heading text-[16px] font-bold text-ink sm:text-[17px]">
+                        {l(block.group)}
+                      </h3>
+                      <ul className="lesson-tree lesson-tree--rows mt-1">
+                        {block.items.map(({ trail }) => (
+                          <LessonRow key={trail.lessons[0].id} trail={trail} onSelect={onSelect} />
+                        ))}
+                      </ul>
+                    </li>
+                  ) : (
+                    block.items.map(({ trail }) => <LessonRow key={trail.lessons[0].id} trail={trail} onSelect={onSelect} />)
+                  ),
+                )}
+              </ul>
+            </div>
           </section>
         );
       })}
-      {parts.length === 0 && <p className="text-muted">{t("Nenhuma aula.", "No lessons.")}</p>}
     </div>
   );
 }
@@ -651,10 +632,27 @@ const SCALE_ROW = 22;
 const SCALE_LEFT = 12;
 const SCALE_TOP = 14;
 const LEAP_ROOM = 34;
+const RUN_ROOM = 22;
 
 /** A scale position on the neck: one dot per note with its degree; the tonic in blue. */
-function ScaleDiagram({ step, activeNote = null }: { step: ScaleStep; /** Index of the note sounding. */ activeNote?: number | null }) {
+function ScaleDiagram({
+  step,
+  activeNote = null,
+  activePosition = null,
+  activeDirection,
+}: {
+  step: ScaleStep;
+  /** Index of the note sounding (in a whole-neck run: in the notes of the sounding position). */
+  activeNote?: number | null;
+  /** Whole-neck run: index of the position sounding (highlighted, the others faded). */
+  activePosition?: number | null;
+  /** Whole-neck run: direction the sounding position is played in (flipped on the way back). */
+  activeDirection?: "up" | "down";
+}) {
   const { t, l, lang } = useI18n();
+  const run = step.positions && activePosition !== null ? step.positions[activePosition] : null;
+  const sounding = run && activeNote !== null ? run.notes[activeNote] : null;
+  const inRun = (note: ScaleNote) => !run || run.notes.some((item) => item.string === note.string && item.fret === note.fret);
   // `frets` widens the diagram to a shared range (the three minor scales are drawn on the same frets).
   const frets = [...step.notes.map((note) => note.fret), ...(step.frets ?? [])];
   const low = Math.min(...frets);
@@ -665,7 +663,8 @@ function ScaleDiagram({ step, activeNote = null }: { step: ScaleStep; /** Index 
   const width =
     SCALE_LEFT * 2 + columns * SCALE_COLUMN + (step.showFingers ? 14 : 0);
   // Leap exercises draw arcs above the strings, so they get extra room on top.
-  const top = SCALE_TOP + (step.leaps ? LEAP_ROOM : 0);
+  // Whole-neck runs label the sounding position above the strings.
+  const top = SCALE_TOP + (step.leaps ? LEAP_ROOM : 0) + (step.positions ? RUN_ROOM : 0);
   const rowY = (string: number) => top + (5 - string) * SCALE_ROW;
   const columnX = (fret: number) => SCALE_LEFT + (fret - low + 0.5) * SCALE_COLUMN;
   const bottom = rowY(0);
@@ -685,6 +684,39 @@ function ScaleDiagram({ step, activeNote = null }: { step: ScaleStep; /** Index 
             )
       }
     >
+      {run && (() => {
+        // A band behind the sounding position, with its number and direction on top.
+        const frets = run.notes.map((note) => note.fret);
+        const [from, to] = [Math.min(...frets), Math.max(...frets)];
+        const x = SCALE_LEFT + (from - low) * SCALE_COLUMN;
+        const bandWidth = (to - from + 1) * SCALE_COLUMN;
+        const direction = activeDirection ?? run.direction;
+        return (
+          <g>
+            <rect
+              x={x}
+              y={rowY(5) - 14}
+              width={bandWidth}
+              height={bottom - rowY(5) + 28}
+              rx={8}
+              className="fill-brand-soft"
+            />
+            <text
+              x={x + bandWidth / 2}
+              y={rowY(5) - 22}
+              textAnchor="middle"
+              fontSize="12"
+              fontWeight="700"
+              className="fill-brand-ink"
+            >
+              {run.shape
+                ? t(`Forma de ${run.shape}`, `${run.shape} shape`)
+                : t(`Posição ${run.position}`, `Position ${run.position}`)}
+              {direction ? (direction === "up" ? " ↑" : " ↓") : ""}
+            </text>
+          </g>
+        );
+      })()}
       {[0, 1, 2, 3, 4, 5].map((string) => (
         <line
           key={`string-${string}`}
@@ -744,18 +776,23 @@ function ScaleDiagram({ step, activeNote = null }: { step: ScaleStep; /** Index 
       {step.notes
         .map((note, index) => ({ note, index }))
         // The sounding note is drawn last: in long runs another note can sit on the same fret.
-        .sort(
-          (a, b) =>
-            Number(a.index === activeNote) - Number(b.index === activeNote),
-        )
-        .map(({ note, index }) => {
-          const isActive = index === activeNote;
+        .map(({ note, index }) => ({
+          note,
+          index,
+          isActive: step.positions
+            ? !!sounding && sounding.string === note.string && sounding.fret === note.fret
+            : index === activeNote,
+        }))
+        .sort((a, b) => Number(a.isActive) - Number(b.isActive))
+        .map(({ note, index, isActive }) => {
           const isTonic = note.degree === "1";
           const isHighlighted = !!step.highlight?.includes(note.degree);
           return (
             <g
               key={`note-${index}`}
-              className="transition-transform duration-150"
+              className="transition-[transform,opacity] duration-150"
+              // Whole-neck run: the notes outside the sounding position fade.
+              opacity={inRun(note) ? 1 : 0.18}
             >
               {/* A ring marks the notes that change between similar scales (the minor 6th and 7th). */}
               {isHighlighted && (
@@ -814,8 +851,13 @@ function ScaleCard({
   cardRef,
   current,
   fingerHint = false,
+  activePosition = null,
+  activeDirection,
 }: {
   step: ScaleStep;
+  /** Whole-neck run: position and direction sounding (see `ScaleDiagram`). */
+  activePosition?: number | null;
+  activeDirection?: "up" | "down";
   /** Says that the numbers in the dots are fingers (the single-exercise view, which has room for it). */
   fingerHint?: boolean;
   activeNote?: number | null;
@@ -830,8 +872,8 @@ function ScaleCard({
       className={`w-full rounded-card border border-line bg-surface p-4 sm:p-5 ${className}`}
       aria-current={current ? "true" : undefined}
     >
-      {/* The leap exercise (preparatory lesson) has no title: the heading says it all. */}
-      {!step.leaps && (
+      {/* The leap exercise (preparatory lesson) and the whole-neck run have no title: the heading says it all. */}
+      {!step.leaps && !step.positions && (
         <div className="mb-3 flex items-baseline justify-between gap-3">
           <p className="font-display text-[18px] font-bold tracking-[-0.02em] text-ink">
             {step.label
@@ -852,7 +894,7 @@ function ScaleCard({
         </div>
       )}
       <div>
-        <ScaleDiagram step={step} activeNote={activeNote} />
+        <ScaleDiagram step={step} activeNote={activeNote} activePosition={activePosition} activeDirection={activeDirection} />
       </div>
     </div>
   );
@@ -863,6 +905,17 @@ const upAndDown = (step: ScaleStep) => [
   ...step.notes.map((_, index) => index),
   ...step.notes.map((_, index) => index).reverse().slice(1),
 ];
+
+const flip = (direction: "up" | "down"): "up" | "down" => (direction === "up" ? "down" : "up");
+
+/**
+ * Whole-neck run: each position in order in its direction, then back from the last to the
+ * first, each in the other direction (ends on the note it started on).
+ */
+function runSequence(positions: NonNullable<ScaleStep["positions"]>) {
+  const there = positions.map((item, index) => ({ index, direction: item.direction ?? "up" }));
+  return [...there, ...there.slice().reverse().map((item) => ({ ...item, direction: flip(item.direction) }))];
+}
 
 /**
  * The standard representation of a chord: symbol on top, diagram below, in one card.
@@ -1288,6 +1341,9 @@ function ExercisePage({
   // Scale note sounding (index into the position's notes) and its place in the playing order.
   const [activeNote, setActiveNote] = useState<number | null>(null);
   const [activeOrder, setActiveOrder] = useState<number | null>(null);
+  // Whole-neck run: position sounding and the direction it is played in.
+  const [activePosition, setActivePosition] = useState<number | null>(null);
+  const [activeDirection, setActiveDirection] = useState<"up" | "down" | undefined>();
   const [finalExercise, setFinalExercise] = useState(
     reopensFinished && hasFinal,
   );
@@ -1441,6 +1497,36 @@ function ExercisePage({
     await prepareAudio();
     if (run !== playbackRun.current) return; // stopped meanwhile
 
+    if (scaleStep?.positions) {
+      // Whole-neck run: one position up, the next down… to the last, and back, in eighth notes.
+      const events: ScheduledEvent[] = [];
+      let beat = 0;
+      runSequence(scaleStep.positions).forEach(({ index: position, direction }) => {
+        const notes = scaleStep.positions![position].notes;
+        const order = notes.map((_, index) => index);
+        if (direction === "down") order.reverse();
+        order.forEach((index) => {
+          events.push({
+            beat,
+            notes: [{ frequency: scaleNoteFrequency(notes[index]), volume: 0.16 }],
+            onPlay: () => {
+              setActivePosition(position);
+              setActiveDirection(direction);
+              setActiveNote(index);
+            },
+          });
+          beat += 0.5;
+        });
+      });
+      runSchedule(events, beat + 0.5, () => {
+        setActiveNote(null);
+        setActivePosition(null);
+        setActiveDirection(undefined);
+        setPlaybackStatus("finished");
+      });
+      return;
+    }
+
     if (scaleStep) {
       // Up and back down, two notes per beat (eighth notes).
       // Written exercises (tab / staff) repeat the top note on the way down: one triad per bar.
@@ -1492,6 +1578,8 @@ function ExercisePage({
     setActiveStrings([]);
     setActiveNote(null);
     setActiveOrder(null);
+    setActivePosition(null);
+    setActiveDirection(undefined);
   }
 
   function nextStep() {
@@ -1865,7 +1953,13 @@ function ExercisePage({
                 activeOrder={playbackStatus === "playing" ? activeOrder : null}
               />
             ) : (
-              <ScaleCard step={scaleStep} activeNote={activeNote} fingerHint />
+              <ScaleCard
+                step={scaleStep}
+                activeNote={activeNote}
+                activePosition={activePosition}
+                activeDirection={activeDirection}
+                fingerHint
+              />
             )}
           </div>
         </>
@@ -3527,8 +3621,11 @@ function SeventhArpeggiosGuide({ onBack }: { onBack: () => void }) {
             </p>
             <div className="mt-2 grid gap-3 sm:grid-cols-3">
               {(
-                lessons.find((lesson) => lesson.key === `arpeggios7/${quality.id}/root/6/C`)?.scale ?? []
-              ).map((step) => (
+                lessons.find((lesson) => lesson.key === `arpeggios7/${quality.id}/root/C`)?.scale ?? []
+              )
+                // The lesson holds the 6th, 5th and 4th strings: the guide shows the 6th (first note on it).
+                .filter((step) => step.notes[0].string === 0)
+                .map((step) => (
                 <ScaleCard key={step.position} step={step} />
               ))}
             </div>
@@ -3540,8 +3637,8 @@ function SeventhArpeggiosGuide({ onBack }: { onBack: () => void }) {
         {t(
           <ol className="list-decimal space-y-2 pl-5">
             <li>
-              Há uma aula para cada nota inicial (tônica, terça, quinta ou sétima), tétrade e corda, cada uma
-              com uma variação para cada tonalidade.
+              Há uma aula para cada nota inicial (tônica, terça, quinta ou sétima) e tétrade, com as digitações
+              na 6ª, na 5ª e na 4ª corda e uma variação para cada tonalidade.
             </li>
             <li>Em cada tonalidade, toque cada digitação subindo e descendo, com o metrônomo.</li>
             <li>Diga em voz alta o grau de cada nota enquanto toca.</li>
@@ -3552,8 +3649,8 @@ function SeventhArpeggiosGuide({ onBack }: { onBack: () => void }) {
           </ol>,
           <ol className="list-decimal space-y-2 pl-5">
             <li>
-              There is a lesson for each starting note (root, third, fifth or seventh), chord and string, each
-              with a variation for every key.
+              There is a lesson for each starting note (root, third, fifth or seventh) and chord, with the
+              fingerings on the 6th, 5th and 4th strings and a variation for every key.
             </li>
             <li>In each key, play each fingering up and down with the metronome.</li>
             <li>Say each note's degree out loud as you play.</li>

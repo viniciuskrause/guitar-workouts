@@ -740,6 +740,60 @@ function scaleLesson(root, quality, position) {
   };
 }
 
+/**
+ * The seven positions of a scale as one whole-neck run: sorted up the neck (lowest
+ * 6th-string fret first), alternately up and down, plus every note of the neck once
+ * (neighbouring positions share notes; no fingers), low string first.
+ */
+function neckRun(steps) {
+  const lowFret = (step) => step.notes.find((note) => note.string === 0).fret;
+  const positions = steps
+    .slice()
+    .sort((a, b) => lowFret(a) - lowFret(b))
+    .map((step, index) => ({ position: step.position, mode: step.mode, shape: step.shape, direction: index % 2 === 0 ? "up" : "down", notes: step.notes }));
+  const notes = [];
+  for (const note of positions.flatMap((step) => step.notes)) {
+    if (!notes.some((item) => item.string === note.string && item.fret === note.fret)) notes.push({ ...note, finger: undefined });
+  }
+  notes.sort((a, b) => a.string - b.string || a.fret - b.fret);
+  return { positions, notes };
+}
+
+/**
+ * General review of one key (user, 2026-11-30): a single exercise on a diagram of the
+ * whole neck. The seven positions in order up the neck (lowest 6th-string fret first,
+ * so C runs 4 5 6 7 1 2 3), the first played up, the next down, and so on to the last,
+ * then back the same way (each position in the other direction); the position sounding
+ * is highlighted and the others faded.
+ */
+function scaleReviewLesson(root, quality) {
+  const name = quality === "major" ? { pt: `${root} maior`, en: `${root} major` } : { pt: `${root} menor`, en: `${root} minor` };
+  const majorRoot = quality === "major" ? root : relativeMajor(root);
+  const { positions, notes } = neckRun(MODES.map((_, index) => scalePosition(majorRoot, quality, index)));
+  return {
+    key: lessonKey("scales", "review", quality, ascii(root)),
+    title: { pt: `${name.pt} - revisão geral`, en: `${name.en} - general review` },
+    subtitle: {
+      pt: `As 7 posições de ${name.pt} ao longo do braço: sobe numa posição, desce na próxima, até a última, e volta`,
+      en: `The 7 positions of ${name.en} along the neck: up in one position, down in the next, to the last one, and back`,
+    },
+    scale: [
+      {
+        root,
+        quality,
+        position: 0,
+        label: { pt: "Braço inteiro", en: "Whole neck" },
+        instruction: {
+          pt: `Toque ${name.pt} nas 7 posições: suba numa, desça na próxima, até a última, e volte.`,
+          en: `Play ${name.en} in the 7 positions: up in one, down in the next, to the last one, and back.`,
+        },
+        positions,
+        notes,
+      },
+    ],
+  };
+}
+
 const SCALE_QUALITIES = [
   // No group heading on the module page (removed by the user, 2026-11-16).
   { quality: "major", cycle: CYCLE_OF_FOURTHS },
@@ -797,8 +851,16 @@ const SCALES = {
         lessons: item.cycle.map((root) => scaleLesson(root, item.quality, position)),
       };
     }),
-  )],
+  ), ...SCALE_QUALITIES.map((item) => ({
+    title: { pt: "Revisão geral", en: "General review" },
+    lessons: item.cycle.map((root) => scaleReviewLesson(root, item.quality)),
+  }))],
 };
+
+const formatScaleNotes = (notes) =>
+  notes
+    .map((note) => `{ string: ${note.string}, fret: ${note.fret}, ${note.finger ? `finger: ${note.finger}, ` : ""}degree: "${note.degree}"${note.pitch ? `, pitch: "${note.pitch}"` : ""} }`)
+    .join(", ");
 
 const renderScaleTrails = (module) =>
   module.trails.map((trail) => {
@@ -828,7 +890,17 @@ const renderScaleTrails = (module) =>
                 `            groups: [${step.groups.map((group) => `{ label: "${group.label}", count: ${group.count} }`).join(", ")}],`,
               ]
             : []),
-          `            notes: [${step.notes.map((note) => `{ string: ${note.string}, fret: ${note.fret}, ${note.finger ? `finger: ${note.finger}, ` : ""}degree: "${note.degree}"${note.pitch ? `, pitch: "${note.pitch}"` : ""} }`).join(", ")}],`,
+          ...(step.positions
+            ? [
+                "            positions: [",
+                ...step.positions.map(
+                  (item) =>
+                    `              { position: ${item.position}, ${item.mode ? `mode: ${loc(item.mode)}, ` : ""}${item.shape ? `shape: "${item.shape}", ` : ""}direction: "${item.direction}", notes: [${formatScaleNotes(item.notes)}] },`,
+                ),
+                "            ],",
+              ]
+            : []),
+          `            notes: [${formatScaleNotes(step.notes)}],`,
           "          },",
         ].join("\n"),
       );
@@ -982,19 +1054,58 @@ function dominantLesson(root, position, groupIndex) {
   };
 }
 
+/**
+ * General review of one dominant scale in one key (user, 2026-11-30): like the
+ * major and minor scales', one exercise on the whole neck, the seven positions up
+ * the neck alternately up and down, then back.
+ */
+function dominantReviewLesson(root, groupIndex) {
+  const item = DOMINANT_GROUPS[groupIndex];
+  const { positions, notes } = neckRun([1, 2, 3, 4, 5, 6, 7].map((position) => dominantSteps(root, position)[groupIndex]));
+  const name = { pt: `${root} ${item.name.pt}`, en: `${root} ${item.name.en}` };
+  return {
+    key: lessonKey("altered", ...(item.keyPart ? [item.keyPart] : []), "review", ascii(root)),
+    title: { pt: `${name.pt} - revisão geral`, en: `${name.en} - general review` },
+    subtitle: {
+      pt: `As 7 posições de ${name.pt} ao longo do braço: sobe numa posição, desce na próxima, até a última, e volta`,
+      en: `The 7 positions of ${name.en} along the neck: up in one position, down in the next, to the last one, and back`,
+    },
+    scale: [
+      {
+        root,
+        quality: item.quality,
+        position: 0,
+        // Not shown on the card; names the exercise for screen readers and the done screen.
+        label: { pt: "Braço inteiro", en: "Whole neck" },
+        instruction: {
+          pt: `Toque ${name.pt} nas 7 posições: suba numa, desça na próxima, até a última, e volte.`,
+          en: `Play ${name.en} in the 7 positions: up in one, down in the next, to the last one, and back.`,
+        },
+        positions,
+        notes,
+      },
+    ],
+  };
+}
+
 const ALTERED = {
   title: { pt: "7 Posições das Escalas Dominantes", en: "7 Positions of the Dominant Scales" },
   subtitle: {
     pt: "Toque as escalas alterada, de tons inteiros e diminuta em sete posições e use as tensões do acorde dominante em qualquer região do braço",
     en: "Play the altered, whole-tone and diminished scales in seven positions and use the dominant chord's tensions anywhere on the neck",
   },
-  trails: DOMINANT_GROUPS.flatMap((item, groupIndex) =>
-    [1, 2, 3, 4, 5, 6, 7].map((position) => ({
+  trails: DOMINANT_GROUPS.flatMap((item, groupIndex) => [
+    ...[1, 2, 3, 4, 5, 6, 7].map((position) => ({
       group: item.group,
       title: { pt: `Posição ${position}`, en: `Position ${position}` },
       lessons: CYCLE_OF_FOURTHS.map((root) => dominantLesson(root, position, groupIndex)),
     })),
-  ),
+    {
+      group: item.group,
+      title: { pt: "Revisão geral", en: "General review" },
+      lessons: CYCLE_OF_FOURTHS.map((root) => dominantReviewLesson(root, groupIndex)),
+    },
+  ]),
 };
 
 // ---------------------------------------------------------------- minor scales
@@ -1089,19 +1200,59 @@ function minorLesson(root, position, groupIndex) {
   };
 }
 
+/**
+ * General review of one minor scale in one key (user, 2026-11-30): like the major
+ * scale's, one exercise on the whole neck, the seven positions up the neck
+ * alternately up and down, then back; the 6th and 7th keep their ring.
+ */
+function minorReviewLesson(root, groupIndex) {
+  const item = MINOR_GROUPS[groupIndex];
+  const { positions, notes } = neckRun([1, 2, 3, 4, 5, 6, 7].map((position) => minorSteps(root, position)[groupIndex]));
+  const name = { pt: `${root} ${item.name.pt}`, en: `${root} ${item.name.en}` };
+  return {
+    key: lessonKey("minor", ...(item.keyPart ? [item.keyPart] : []), "review", ascii(root)),
+    title: { pt: `${name.pt} - revisão geral`, en: `${name.en} - general review` },
+    subtitle: {
+      pt: `As 7 posições de ${name.pt} ao longo do braço: sobe numa posição, desce na próxima, até a última, e volta`,
+      en: `The 7 positions of ${name.en} along the neck: up in one position, down in the next, to the last one, and back`,
+    },
+    scale: [
+      {
+        root,
+        quality: MINOR_SCALES[groupIndex].quality,
+        position: 0,
+        // Not shown on the card; names the exercise for screen readers and the done screen.
+        label: { pt: "Braço inteiro", en: "Whole neck" },
+        highlight: MINOR_HIGHLIGHT,
+        instruction: {
+          pt: `Toque ${name.pt} nas 7 posições: suba numa, desça na próxima, até a última, e volte.`,
+          en: `Play ${name.en} in the 7 positions: up in one, down in the next, to the last one, and back.`,
+        },
+        positions,
+        notes,
+      },
+    ],
+  };
+}
+
 const MINORS = {
   title: { pt: "7 Posições das Escalas Menores", en: "7 Positions of the Minor Scales" },
   subtitle: {
     pt: "Toque as escalas menor natural, harmônica e melódica em sete posições e ouça a diferença que a 6ª e a 7ª fazem",
     en: "Play the natural, harmonic and melodic minor scales in seven positions and hear the difference the 6th and 7th make",
   },
-  trails: MINOR_GROUPS.flatMap((item, groupIndex) =>
-    [1, 2, 3, 4, 5, 6, 7].map((position) => ({
+  trails: MINOR_GROUPS.flatMap((item, groupIndex) => [
+    ...[1, 2, 3, 4, 5, 6, 7].map((position) => ({
       group: item.group,
       title: { pt: `Posição ${position}`, en: `Position ${position}` },
       lessons: MINOR_CYCLE.map((root) => minorLesson(root, position, groupIndex)),
     })),
-  ),
+    {
+      group: item.group,
+      title: { pt: "Revisão geral", en: "General review" },
+      lessons: MINOR_CYCLE.map((root) => minorReviewLesson(root, groupIndex)),
+    },
+  ]),
 };
 
 // ---------------------------------------------------------------- pentatonics
@@ -1207,19 +1358,57 @@ function pentatonicLesson(root, scale, shapeIndex) {
   };
 }
 
+/**
+ * General review of one pentatonic in one key (user, 2026-11-30): like the 7-position
+ * scales', one exercise on the whole neck, the five CAGED boxes up the neck
+ * alternately up and down, then back.
+ */
+function pentatonicReviewLesson(root, scale) {
+  const { positions, notes } = neckRun(scale.shapes.map((_, shapeIndex) => pentatonicLesson(root, scale, shapeIndex).scale[0]));
+  const name = { pt: `${root} ${scale.name.pt}`, en: `${root} ${scale.name.en}` };
+  return {
+    key: lessonKey("pentatonic", scale.keyPart, "review", ascii(root)),
+    title: { pt: `${name.pt} - revisão geral`, en: `${name.en} - general review` },
+    subtitle: {
+      pt: `As 5 formas de ${name.pt} ao longo do braço: sobe numa forma, desce na próxima, até a última, e volta`,
+      en: `The 5 shapes of ${name.en} along the neck: up in one shape, down in the next, to the last one, and back`,
+    },
+    scale: [
+      {
+        root,
+        quality: scale.quality,
+        position: 0,
+        // Not shown on the card; names the exercise for screen readers and the done screen.
+        label: { pt: "Braço inteiro", en: "Whole neck" },
+        instruction: {
+          pt: `Toque ${name.pt} nas 5 formas: suba numa, desça na próxima, até a última, e volte.`,
+          en: `Play ${name.en} in the 5 shapes: up in one, down in the next, to the last one, and back.`,
+        },
+        positions,
+        notes,
+      },
+    ],
+  };
+}
+
 const PENTATONIC_MODULE = {
   title: { pt: "Pentatônicas no CAGED", en: "Pentatonics with CAGED" },
   subtitle: {
     pt: "Toque as pentatônicas maior e menor nas cinco formas do CAGED, em qualquer tom e em qualquer região do braço",
     en: "Play the major and minor pentatonic scales in the five CAGED shapes, in any key and anywhere on the neck",
   },
-  trails: PENTATONICS.flatMap((scale) =>
-    scale.shapes.map((item, shapeIndex) => ({
+  trails: PENTATONICS.flatMap((scale) => [
+    ...scale.shapes.map((item, shapeIndex) => ({
       group: scale.group,
       title: { pt: `Forma de ${item.shape}`, en: `${item.shape} shape` },
       lessons: scale.cycle.map((root) => pentatonicLesson(root, scale, shapeIndex)),
     })),
-  ),
+    {
+      group: scale.group,
+      title: { pt: "Revisão geral", en: "General review" },
+      lessons: scale.cycle.map((root) => pentatonicReviewLesson(root, scale)),
+    },
+  ]),
 };
 
 // ---------------------------------------------------------------- arpeggios
@@ -2141,36 +2330,27 @@ const COUNT7_EN = {
   3: "three fingerings",
 };
 
-function seventhLesson(root, quality, start, firstString) {
-  const shapes = seventhShapes(quality, start.tone, firstString);
+/**
+ * One lesson per chord and starting note (user, 2026-11-30): every fingering on the
+ * 6th, 5th and 4th strings, string by string (they were one lesson per string).
+ */
+function seventhLesson(root, quality, start) {
   const name = SEVENTH_QUALITIES[quality].name(root);
-  const where =
-    start.tone === 0
-      ? {
-          pt: `com a tônica na ${firstString}ª corda`,
-          en: `with the root on the ${ORDINAL_EN[firstString]} string`,
-        }
-      : {
-          pt: `começando na ${start.degree.pt}, na ${firstString}ª corda`,
-          en: `starting on the ${start.degree.en}, on the ${ORDINAL_EN[firstString]} string`,
-        };
-  return {
-    key: lessonKey("arpeggios7", quality, start.key, String(firstString), ascii(root)),
-    title: { pt: `${name.pt} - arpejo`, en: `${name.en} - arpeggio` },
-    subtitle: {
-      pt: `Arpejo de ${name.pt} em ${COUNT7_PT[shapes.length]}, ${where.pt}`,
-      en: `${name.en} arpeggio in ${COUNT7_EN[shapes.length]}, ${where.en}`,
-    },
-    scale: shapes.map((notes, index) => ({
+  const from = start.tone === 0
+    ? { pt: "com a tônica", en: "with the root" }
+    : { pt: `começando na ${start.degree.pt}`, en: `starting on the ${start.degree.en}` };
+  const steps = [6, 5, 4].flatMap((firstString) => {
+    const string = { pt: `${firstString}ª corda`, en: `${ORDINAL_EN[firstString]} string` };
+    return seventhShapes(quality, start.tone, firstString).map((notes, index) => ({
       root,
       quality,
       position: index + 1,
       mode: { pt: `Digitação ${index + 1}`, en: `Fingering ${index + 1}` },
-      label: { pt: `Digitação ${index + 1}`, en: `Fingering ${index + 1}` },
+      label: { pt: `${string.pt} · Digitação ${index + 1}`, en: `${string.en} · Fingering ${index + 1}` },
       showFingers: true,
       instruction: {
-        pt: `Toque o arpejo de ${name.pt} na digitação ${index + 1}, ${where.pt}, subindo e descendo.`,
-        en: `Play the ${name.en} arpeggio in fingering ${index + 1}, ${where.en}, up and down.`,
+        pt: `Toque o arpejo de ${name.pt} na digitação ${index + 1}, ${from.pt} na ${string.pt}, subindo e descendo.`,
+        en: `Play the ${name.en} arpeggio in fingering ${index + 1}, ${from.en} on the ${string.en}, up and down.`,
       },
       notes: placeShape(notes, root, quality).map(({ string, fret, finger, degree }) => ({
         string,
@@ -2178,7 +2358,16 @@ function seventhLesson(root, quality, start, firstString) {
         finger,
         degree,
       })),
-    })),
+    }));
+  });
+  return {
+    key: lessonKey("arpeggios7", quality, start.key, ascii(root)),
+    title: { pt: `${name.pt} - arpejo`, en: `${name.en} - arpeggio` },
+    subtitle: {
+      pt: `Arpejo de ${name.pt} em ${steps.length} digitações, ${from.pt} na 6ª, na 5ª e na 4ª corda`,
+      en: `${name.en} arpeggio in ${steps.length} fingerings, ${from.en} on the 6th, 5th and 4th strings`,
+    },
+    scale: steps,
   };
 }
 
@@ -2188,20 +2377,13 @@ const SEVENTHS = {
     pt: "Toque os acordes 7+, m7, 7 e m7(♭5) nota por nota, começando na tônica, na terça, na quinta e na sétima",
     en: "Play maj7, m7, 7 and m7(♭5) chords note by note, starting on the root, the third, the fifth and the seventh",
   },
+  // One aula per starting note and chord ("Ordem fundamental" › "Acordes 7+"), the three strings inside.
   trails: SEVENTH_STARTS.flatMap((start) =>
-    SEVENTH_ORDER.flatMap((quality) =>
-      [6, 5, 4].map((firstString) => ({
-        section: start.section,
-        group: SEVENTH_QUALITIES[quality].title,
-        title: {
-          pt: `${start.degree.pt[0].toUpperCase() + start.degree.pt.slice(1)} na ${firstString}ª corda`,
-          en: `${start.degree.en[0].toUpperCase() + start.degree.en.slice(1)} on the ${ORDINAL_EN[firstString]} string`,
-        },
-        lessons: SEVENTH_QUALITIES[quality].cycle.map((root) =>
-          seventhLesson(root, quality, start, firstString),
-        ),
-      })),
-    ),
+    SEVENTH_ORDER.map((quality) => ({
+      section: start.section,
+      title: SEVENTH_QUALITIES[quality].title,
+      lessons: SEVENTH_QUALITIES[quality].cycle.map((root) => seventhLesson(root, quality, start)),
+    })),
   ),
 };
 

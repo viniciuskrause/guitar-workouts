@@ -105,6 +105,14 @@ export type ScaleStep = {
   showFingers?: boolean;
   /** Notes come in pairs (1st-2nd, 3rd-4th…), drawn joined by an arc: the leaps of the exercise. */
   leaps?: boolean;
+  /** Played only up or only down instead of up and back down (a position of a whole-neck run). */
+  direction?: "up" | "down";
+  /**
+   * Whole-neck run (general review): the positions in order up the neck, each played in its
+   * `direction`, then back in reverse, each in the other direction. Drawn as one diagram of the
+   * whole neck (`notes` = every note of the positions once), the sounding position highlighted.
+   */
+  positions?: Array<Pick<ScaleStep, "position" | "mode" | "shape" | "direction" | "notes">>;
   /** Exercise heading, replacing "Play C major in position n…". */
   instruction?: Localized;
   /** Drawn as tablature / staff notation instead of fret dots (runs along the neck). */

@@ -392,6 +392,15 @@
     border-bottom-color: var(--color-brand);
   }
 
+  /*
+   * The last row of a section sits right above the section's divider: its own line stays
+   * hidden (no double rule) and only shows, in blue, on hover.
+   */
+  .lesson-tree--groups > .lesson-tree__item--row:last-child .lesson-card:not(:hover, :focus-within),
+  .lesson-tree--groups > .lesson-tree__group:last-child .lesson-tree__item--row:last-child .lesson-card:not(:hover, :focus-within) {
+    border-bottom-color: transparent;
+  }
+
   .lesson-card__main::after {
     content: "";
     position: absolute;
