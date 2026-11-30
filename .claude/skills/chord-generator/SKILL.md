@@ -328,6 +328,25 @@ o player toca a lista e depois ao contrário). Os pontos mostram o nome da nota;
 sem digitação definida (`finger` omitido). O `ScaleStep` usa `label` e
 `instruction` no lugar de "Posição n" e do título padrão.
 
+**Revisão geral** (pedido do usuário, 2026-11-30), última trilha do módulo:
+`scaleReviewLesson`, chave `scales/review/major/<tônica>`, 12 tonalidades. **Um
+exercício só** (um `ScaleStep` com `positions`; o card não tem título): as 7
+posições em ordem no braço (casa mais grave da 6ª corda primeiro; em C: 4 5 6 7 1 2
+3), alternando `direction` up/down, até a última, e volta pelo mesmo caminho com cada
+posição na direção oposta (`runSequence` em App.tsx). `notes` = todas as notas do
+braço uma vez só (sem dedos). O diagrama mostra o braço inteiro; enquanto toca, a
+posição soando ganha uma faixa `fill-brand-soft` com "Posição n ↑/↓" em cima e as
+outras notas ficam esmaecidas (opacidade 0.18).
+As escalas menores (natural, harmônica, melódica) têm a mesma revisão como última
+trilha de cada grupo (`minorReviewLesson`, chaves `minor/review/<tônica>`,
+`minor/harmonic/review/<tônica>`, `minor/melodic/review/<tônica>`), com os anéis do
+6º e 7º graus. As escalas dominantes (alterada, tons inteiros, diminuta) também
+(`dominantReviewLesson`, chaves `altered/review/<tônica>`,
+`altered/wholetone/review/<tônica>`, `altered/diminished/review/<tônica>`), e as
+pentatônicas (`pentatonicReviewLesson`, chaves `pentatonic/<major|minor>/review/<tônica>`:
+as 5 formas CAGED, a faixa diz "Forma de C" em vez de "Posição n"). Todas usam
+`neckRun` (ordena as posições no braço e junta as notas).
+
 - **Posição n** começa no n-ésimo grau da escala maior na 6ª corda (casa 1–12)
   e vai até a 1ª com **três notas por corda, menos uma corda com duas** (17 notas,
   `NOTES_PER_STRING`, definido pelo usuário em 2026-11-16): posição 1 = jônio, 2 = dórico, 3 =
@@ -453,10 +472,14 @@ Pedido em 2026-11-17 ("seguindo o padrão dos arpejos de tríades"). Gerador:
 `SEVENTHS` em `build-key-lessons.mjs`, chaves `arpeggios7/...`.
 
 - **Seções** por nota inicial: Ordem fundamental, Primeira, Segunda e **Terceira
-  inversão** (começa na sétima); **subseções** por qualidade (Acordes 7+, m7, 7,
-  m7(♭5)); uma aula por corda (6ª, 5ª, 4ª) com o anel das 12 tonalidades
-  (`CYCLE_OF_FOURTHS`, `MINOR_CYCLE`, `DOMINANT_CYCLE`, `HALF_DIMINISHED_CYCLE`).
-  Chave `arpeggios7/<maj7|m7|7|m7b5>/<root|third|fifth|seventh>/<corda>/<tônica>`.
+  inversão** (começa na sétima); **uma aula por qualidade** (Acordes 7+, m7, 7,
+  m7(♭5)) com as 12 tonalidades (`CYCLE_OF_FOURTHS`, `MINOR_CYCLE`,
+  `DOMINANT_CYCLE`, `HALF_DIMINISHED_CYCLE`). Desde 2026-11-30 (pedido do usuário)
+  cada aula junta as três cordas: os passos são as digitações na 6ª, depois na 5ª e
+  na 4ª corda (label "6ª corda · Digitação 1"). Antes era uma aula por corda.
+  Chave `arpeggios7/<maj7|m7|7|m7b5>/<root|third|fifth|seventh>/<tônica>` (a antiga
+  tinha `/<corda>/`; o progresso dessas aulas não foi migrado). A seção Exercícios
+  continua com uma aula por corda.
 - **Digitações derivadas pelo Claude ("derive, eu reviso") — A REVISAR com o
   usuário.** `seventhShapes(quality, tone, corda)` busca, em C, os shapes de uma
   oitava (4 notas) com a mão numa posição (uma casa por dedo, abertura de 5 casas

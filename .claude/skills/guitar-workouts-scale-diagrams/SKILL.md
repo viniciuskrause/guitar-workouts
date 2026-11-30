@@ -18,6 +18,7 @@ Siga também `guitar-workouts-design-system` e a regra bilíngue (pt + en em tud
 |---|---|---|
 | Escalas — Posição 1…7 (módulo "7 posições") | `scale`, sem `showFingers` | o **grau** na bolinha ("1", "2"… "7") |
 | Aula preparatória de saltos (1ª corda) | `leaps: true` | grau; **arcos** ligam os pares de notas |
+| Escala maior — Revisão geral (braço inteiro) | `positions` | grau; faixa azul na posição soando, demais esmaecidas |
 | Arpejos de Tríades — digitações 1/2/3 | `showFingers: true` | o **dedo** na bolinha, o **grau** ao lado ("1", "♭3", "♭5") |
 
 ## Dados (gerador → `src/lessons.ts`)
